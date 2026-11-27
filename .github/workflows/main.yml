@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Build AionLink + Firma
 
 on:
   workflow_dispatch:
@@ -6,9 +6,6 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ./android
     steps:
       - name: Descargar código
         uses: actions/checkout@v4
@@ -19,14 +16,25 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Dar permisos a Gradle
-        run: chmod +x gradlew
+      - name: Crear llave de firma compartida
+        run: |
+          keytool -genkey -v -keystore mi-firma.jks -keyalg RSA -keysize 2048 -validity 10000 -alias aionkey -storepass 123456 -keypass 123456 -dname "CN=AionLink, OU=Dev, O=User, L=City, S=State, C=MX"
 
       - name: Compilar APK
-        run: ./gradlew assembleDebug
+        working-directory: ./android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
 
-      - name: Subir APK generado
+      - name: Firmar APK con llave compartida
+        run: |
+          APKSIGNER=$(find $ANDROID_HOME/build-tools -name apksigner | sort | tail -n 1)
+          $APKSIGNER sign --ks mi-firma.jks --ks-pass pass:123456 --key-pass pass:123456 --out aionlink-firmado.apk android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Subir APK y Llave
         uses: actions/upload-artifact@v4
         with:
-          name: aionlink-debug-apk
-          path: android/app/build/outputs/apk/debug/*.apk
+          name: aionlink-y-llave
+          path: |
+            aionlink-firmado.apk
+            mi-firma.jks
